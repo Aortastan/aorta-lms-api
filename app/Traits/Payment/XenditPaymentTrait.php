@@ -12,6 +12,7 @@ use App\Models\ClaimedCoupon;
 use App\Models\PurchasedPackage;
 use App\Models\MembershipHistory;
 use App\Models\PaymentGatewaySetting;
+use App\Services\Duitku;
 use Illuminate\Http\JsonResponse;
 use Ramsey\Uuid\Uuid;
 use Illuminate\Support\Facades\Validator;
@@ -33,7 +34,7 @@ trait XenditPaymentTrait
         $free_packages = [];
         $paid_packages = [];
 
-        $this->paymentGateway = PaymentGatewaySetting::first();
+        $this->paymentGateway = PaymentGatewaySetting::active();
 
         if(!$this->paymentGateway){
             PaymentApiLog::create([
@@ -382,6 +383,10 @@ trait XenditPaymentTrait
             $transaction_status = 'pending';
             $total_amount = $total_amount + $this->paymentGateway->admin_fee;
 
+            if($this->paymentGateway->isDuitku()){
+                $total_amount = Duitku::amount($total_amount);
+            }
+
             if($total_amount > 0){
                 $payment = $this->payment($request, $total_amount);
                 if($payment != null){ // kalau tidak null berarti error
@@ -493,6 +498,11 @@ trait XenditPaymentTrait
 
     private function payment($request, $total_amount){
         $user = JWTAuth::parseToken()->authenticate();
+
+        if($this->paymentGateway->isDuitku()){
+            return $this->duitkuPayment($request, $user, $total_amount);
+        }
+
         Xendit::setApiKey($this->paymentGateway->api_key);
         $params = [
             'external_id' => Uuid::uuid4()->toString(),
@@ -542,6 +552,28 @@ trait XenditPaymentTrait
             ]);
             return response()->json([
                 'message' => 'An Error Occured.',
+            ], 500);
+        }
+    }
+
+    private function duitkuPayment($request, $user, $total_amount){
+        try {
+            $duitku = new Duitku($this->paymentGateway);
+            $this->invoice = $duitku->createInvoice(
+                Uuid::uuid4()->toString(),
+                $total_amount,
+                $user,
+                config('app.frontend_url').'/dashboard/student/transactions'
+            );
+            return null;
+        } catch (\Exception $e) {
+            PaymentApiLog::create([
+                'endpoint_url' => $request->path(),
+                'method' => $request->method(),
+                'status' => json_encode($e->getMessage()),
+            ]);
+            return response()->json([
+                'message' => 'Gagal membuat tagihan pembayaran, silakan coba lagi',
             ], 500);
         }
     }

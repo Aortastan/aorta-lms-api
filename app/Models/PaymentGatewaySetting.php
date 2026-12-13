@@ -25,6 +25,16 @@ class PaymentGatewaySetting extends Model
         'is_enabled',
     ];
 
+    public static function active()
+    {
+        return static::where('is_enabled', 1)->orderBy('updated_at', 'desc')->first();
+    }
+
+    public function isDuitku()
+    {
+        return stripos($this->gateway_name, 'duitku') !== false;
+    }
+
     protected static function boot()
     {
         parent::boot();

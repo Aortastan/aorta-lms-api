@@ -107,9 +107,9 @@ trait CouponTrait
             ], 400);
         }
 
-        $this->paymentGateway = PaymentGatewaySetting::first();
+        $this->paymentGateway = PaymentGatewaySetting::active();
         $sub_total = 0; // total harga paket
-        $admin_fee = $this->paymentGateway->admin_fee; // biaya admin
+        $admin_fee = $this->paymentGateway ? $this->paymentGateway->admin_fee : 0; // biaya admin
         $final_amount = 0; // total harga akhir yang dibayar user yang sudah termasuk diskon dan biaya admin
 
         $total_amount = 0;
@@ -439,7 +439,7 @@ trait CouponTrait
         }
 
         if($total_amount > 0) {
-            $final_amount = $total_amount + $this->paymentGateway->admin_fee;
+            $final_amount = $total_amount + $admin_fee;
         }
         $selectedCoupon = $request->selectedCoupon ? Coupon::with(['package', 'category'])->where([
                 'code' => $request->selectedCoupon,

@@ -32,6 +32,7 @@ Route::get('email/verify/manual/{email}', 'Auth\VerificationController@manualVer
 
 Route::group(['middleware' => 'api', 'prefix' => 'v1', 'as' => 'api.',], function () {
     Route::post('payments/webhook/xendit/paid', 'API\Payment\XenditController@webhook')->name('xendit.webhook');
+    Route::post('payments/webhook/duitku/callback', 'API\Payment\DuitkuController@callback')->name('duitku.webhook');
     Route::post('authenticate', 'AuthController@authenticate')->name('authenticate');
     Route::post('register', 'AuthController@register')->name('register');
     Route::post('forgot-password', 'AuthController@forgotPassword')->name('forgotPassword');

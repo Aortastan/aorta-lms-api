@@ -66,6 +66,8 @@ class PaymentGatewayController extends Controller
             'is_enabled' => 1,
         ]);
 
+        PaymentGatewaySetting::where('uuid', '!=', $payment->uuid)->update(['is_enabled' => 0]);
+
         return response()->json([
             'message' => 'Success create new payment gateway',
             'payment' => [
@@ -111,6 +113,10 @@ class PaymentGatewayController extends Controller
             'secret' => $request->secret,
             'is_enabled' => $request->is_enabled,
         ]);
+
+        if ($checkPayment->is_enabled) {
+            PaymentGatewaySetting::where('uuid', '!=', $checkPayment->uuid)->update(['is_enabled' => 0]);
+        }
 
         return response()->json([
             'message' => 'Success update payment gateway',

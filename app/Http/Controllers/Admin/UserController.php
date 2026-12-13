@@ -450,7 +450,7 @@ class UserController extends Controller
         }
 
         $actor = JWTAuth::parseToken()->authenticate();
-        $paymentMethod = PaymentGatewaySetting::first();
+        $paymentMethod = PaymentGatewaySetting::active() ?: PaymentGatewaySetting::first();
 
         try {
             $result = DB::transaction(function () use ($user, $package, $typeOfPurchase, $isLifetime, $paymentMethod) {

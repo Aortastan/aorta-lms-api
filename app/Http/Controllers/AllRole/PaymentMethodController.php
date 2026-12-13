@@ -13,7 +13,7 @@ class PaymentMethodController extends Controller
     }
 
     public function adminFee(){
-        $payment = PaymentGatewaySetting::first();
+        $payment = PaymentGatewaySetting::active();
 
         if($payment == null){
             return response()->json([

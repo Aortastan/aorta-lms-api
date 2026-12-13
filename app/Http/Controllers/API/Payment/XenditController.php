@@ -15,6 +15,7 @@ use App\Models\ClaimedCoupon;
 use App\Models\PurchasedPackage;
 use App\Models\MembershipHistory;
 use App\Models\PaymentGatewaySetting;
+use App\Services\Duitku;
 use Illuminate\Http\JsonResponse;
 use Ramsey\Uuid\Uuid;
 use Illuminate\Support\Facades\Validator;
@@ -23,11 +24,12 @@ use DateTime;
 use DateInterval;
 
 use App\Traits\Payment\XenditPaymentTrait;
+use App\Traits\Payment\SettleTransactionTrait;
 use App\Traits\Package\PackageTrait;
 
 class XenditController extends Controller
 {
-    use XenditPaymentTrait, PackageTrait;
+    use XenditPaymentTrait, PackageTrait, SettleTransactionTrait;
 
     public function create(Request $request): JsonResponse
     {
@@ -79,69 +81,37 @@ class XenditController extends Controller
             ], 404);
         }
         $user = JWTAuth::parseToken()->authenticate();
-        $this->paymentGateway = PaymentGatewaySetting::first();
-        Xendit::setApiKey($this->paymentGateway->api_key);
-        $params = [
-            'external_id' => Uuid::uuid4()->toString(),
-            'amount' => $get_transaction->transaction_amount,
-            'success_redirect_url' => 'https://aorta-edu.com/dashboard/student/transactions',
-            "customer" => [
-                "given_names" => $user->name,
-                "email" => $user->email,
-                "mobile_number" => $user->mobile_number,
-            ],
-            "customer_notification_preference" => [
-                "invoice_created" => [
-                    "whatsapp",
-                    "email",
-                ],
-                "invoice_reminder" => [
-                    "whatsapp",
-                    "email",
-                ],
-                "invoice_paid" => [
-                    "whatsapp",
-                    "email",
-                ]
-            ],
-        ];
-
-        try {
-
-            $invoice = \Xendit\Invoice::create($params);
-        } catch (\Xendit\Exceptions\ApiException $e) {
-            PaymentApiLog::create([
-                'endpoint_url' => $request->path(),
-                'method' => $request->method(),
-                'status' => json_encode($e->getMessage()),
-            ]);
+        $this->paymentGateway = PaymentGatewaySetting::active();
+        if (!$this->paymentGateway) {
             return response()->json([
-                'message' => $e->getMessage(),
-            ], 500);
-        } catch (\Exception $e) {
-            PaymentApiLog::create([
-                'endpoint_url' => $request->path(),
-                'method' => $request->method(),
-                'status' => "An error Occured.",
-            ]);
-            return response()->json([
-                'message' => 'An Error Occured.',
-            ], 500);
+                'message' => 'Payment gateway not found',
+            ], 422);
         }
 
-        $timestamp = strtotime($invoice['expiry_date']);
-        $formattedDatetime = date('Y-m-d H:i:s', $timestamp);
+        $amount = $get_transaction->transaction_amount;
+        if ($this->paymentGateway->isDuitku()) {
+            $amount = Duitku::amount($amount);
+        }
+
+        $paymentError = $this->payment($request, $amount);
+        if ($paymentError != null) {
+            return $paymentError;
+        }
+
+        $formattedDatetime = date('Y-m-d H:i:s', strtotime($this->invoice['expiry_date']));
         Transaction::where([
             'uuid' => $transaction_uuid,
         ])->update([
-            'external_id' => $invoice['id'],
-            'url' => $invoice['invoice_url'],
+            'external_id' => $this->invoice['id'],
+            'url' => $this->invoice['invoice_url'],
             'expiry_date' => $formattedDatetime,
+            'payment_method_uuid' => $this->paymentGateway->uuid,
+            'transaction_amount' => $amount,
         ]);
 
         return response()->json([
             'message' => 'Success extend invoice',
-            'url' => $invoice['invoice_url'],
+            'url' => $this->invoice['invoice_url'],
         ], 200);
     }
 
@@ -173,7 +143,7 @@ class XenditController extends Controller
                 ], 200);
             }
 
-            if ($transaction->transaction_status == 'settled') {
+            if ($this->settlePaidTransaction($transaction->uuid) == 'already_settled') {
                 PaymentApiLog::create([
                     'endpoint_url' => $request->path(),
                     'method' => $request->method(),
@@ -184,48 +154,6 @@ class XenditController extends Controller
                 ], 200);
             }
 
-            if ($transaction->transaction_status == 'cancelled') {
-                ClaimedCoupon::where('transaction_uuid', $transaction->uuid)->update([
-                    'is_used' => 1,
-                ]);
-            }
-
-            $getPackages = DetailTransaction::where([
-                'transaction_uuid' => $transaction->uuid,
-            ])->get();
-
-            $lifetimePakcages = [];
-            $membershipPackages = [];
-
-            foreach ($getPackages as $index => $package) {
-                if ($package->type_of_purchase == 'lifetime') {
-                    $lifetimePakcages[] = [
-                        "package_uuid" => $package->package_uuid,
-                    ];
-                } else {
-                    $membershipPackages[] = [
-                        "package_uuid" => $package->package_uuid,
-                        "type_of_purchase" => $package->type_of_purchase,
-                    ];
-                }
-            }
-
-            if (count($lifetimePakcages) > 0) {
-                $this->purchasedPackages($transaction->uuid, $transaction->user_uuid, $lifetimePakcages);
-            }
-
-            if (count($membershipPackages) > 0) {
-                $this->membershipPackages($transaction->uuid, $transaction->user_uuid, $membershipPackages);
-            }
-
-            // $data = [
-            //     "transaction_id" => $transaction->uuid,
-            //     "transaction_name" => $package->name,
-            //     "amount" => $transaction->transaction_amount,
-            // ];
-            // \Illuminate\Support\Facades\Mail::to("alifnaufalrizki27@gmail.com")->send(new \App\Mail\PackagePurchased($data));
-            $transaction->transaction_status = 'settled';
-            $transaction->save();
             PaymentApiLog::create([
                 'endpoint_url' => $request->path(),
                 'method' => $request->method(),
