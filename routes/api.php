@@ -174,6 +174,11 @@ Route::group(['middleware' => 'api', 'prefix' => 'v1', 'as' => 'api.',], functio
 
         Route::post('editor-images', 'Admin\EditorImageController@upload')->name('editorImages.upload');
 
+        Route::group(['prefix' => 'question-reports', 'as' => 'questionReports.',], function () {
+            Route::get('', 'Admin\QuestionReportController@index')->name('index');
+            Route::post('{uuid}/reply', 'Admin\QuestionReportController@reply')->name('reply');
+        });
+
         Route::get('presence', 'Admin\PresenceController@index')->name('presence');
         Route::post('presence/{uuid}/force-logout', 'Admin\PresenceController@forceLogout')->name('presence.forceLogout');
 
@@ -502,6 +507,12 @@ Route::group(['middleware' => 'api', 'prefix' => 'v1', 'as' => 'api.',], functio
 
         Route::post('session/{session_uuid}', 'Student\SessionController@update')->name('test.session');
         Route::get('presence/peers', 'Student\PresenceController@peers')->name('presence.peers');
+
+        Route::group(['prefix' => 'question-reports', 'as' => 'questionReports.',], function () {
+            Route::post('images', 'Admin\EditorImageController@upload')->name('images')->middleware('throttle:20,1,question-report-images');
+            Route::get('{type}/{attempt_uuid}', 'Student\QuestionReportController@index')->name('index');
+            Route::post('', 'Student\QuestionReportController@store')->name('store')->middleware('throttle:10,1,question-report');
+        });
     });
 
     Route::group(['middleware' => ['auth', 'instructor', 'verified'], 'prefix' => 'instructor', 'as' => 'instructor.',], function () {
