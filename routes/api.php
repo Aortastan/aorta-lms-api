@@ -176,6 +176,7 @@ Route::group(['middleware' => 'api', 'prefix' => 'v1', 'as' => 'api.',], functio
 
         Route::group(['prefix' => 'question-reports', 'as' => 'questionReports.',], function () {
             Route::get('', 'Admin\QuestionReportController@index')->name('index');
+            Route::get('{uuid}/question', 'Admin\QuestionReportController@question')->name('question');
             Route::post('{uuid}/reply', 'Admin\QuestionReportController@reply')->name('reply');
         });
 
