@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Question;
 use App\Models\QuestionReport;
 use App\Services\RichTextSanitizer;
 use Carbon\Carbon;
@@ -42,6 +43,37 @@ class QuestionReportController extends Controller
                 'current_page' => $reports->currentPage(),
                 'last_page' => $reports->lastPage(),
                 'total' => $reports->total(),
+            ],
+        ], 200);
+    }
+
+    public function question($uuid): JsonResponse
+    {
+        $report = QuestionReport::find($uuid);
+        if (!$report) {
+            return response()->json(['message' => 'Data not found'], 404);
+        }
+
+        $question = Question::with('answers')->where('uuid', $report->question_uuid)->first();
+        if (!$question) {
+            return response()->json(['message' => 'Soal sudah tidak tersedia'], 404);
+        }
+
+        return response()->json([
+            'message' => 'Success get data',
+            'question' => [
+                'uuid' => $question->uuid,
+                'title' => $question->title,
+                'question_type' => $question->question_type,
+                'question' => $question->question,
+                'discussion' => $question->discussion,
+                'answers' => $question->answers->map(function ($answer) {
+                    return [
+                        'uuid' => $answer->uuid,
+                        'answer' => $answer->answer,
+                        'is_correct' => $answer->is_correct,
+                    ];
+                })->values(),
             ],
         ], 200);
     }
